@@ -47,9 +47,13 @@ Open the extension → click the **Settings** (⚙️) icon → choose your AI p
 
 1. Get a free API key from [Google AI Studio](https://aistudio.google.com/apikey)
 2. In Settings, select **Google Gemini (Cloud)** as the provider
-3. Choose your model:
-   - **Gemini 3.1 Pro Preview** — Best quality
-   - **Gemini 3.1 Flash-Lite Preview** — Faster, lower cost
+3. Choose your model (and optional **Thinking Level**, default `Auto`):
+   - **Gemini 3.8 Flash** *(Default)* — Fast 3.x reasoning Flash (`minimal`–`high` thinking)
+   - **Gemini 3.5 Flash-Lite** — Fastest, lowest cost (`minimal`–`high` thinking)
+   - **Gemini 4 Hydrogen** — Fast workhorse (`low`–`xhigh` thinking)
+   - **Gemini 4 Neon** — Balanced frontier reasoning (`low`–`xhigh` thinking)
+   - **Gemini 4 Carbon** — Strongest reasoning (`low`–`high` thinking)
+   - **Decision Model (System 1)**: Defaults to `gemini-decision-1` (`/v1beta/decisions`) for fast zero-output-token scoring with automatic fallback to standard prompt scoring
 4. Paste your API key → Click **Save Settings**
 
 > [!IMPORTANT]
@@ -73,14 +77,12 @@ Open the extension → click the **Settings** (⚙️) icon → choose your AI p
 
 ## 📄 Resume Configuration
 
-The candidate resume is embedded as a text summary inside `prompts/stage_2.md` (substituted into the `{{resumeSource}}` placeholder at runtime by `fetchPrompt()` in `ai_service.js`).
+The candidate resume lives in `prompts/resume.md` and is injected into the `{{resume}}` placeholder of `prompts/stage_2.md` at runtime by `fetchPrompt()` in `ai_service.js`.
 
-To customize for your own resume, edit the hardcoded summary string in `ai_service.js` inside `fetchPrompt()`:
+To customize for your own resume:
 
-```js
-// In ai_service.js → fetchPrompt()
-const resumeSummary = "Your Name (Role, X years exp, Key Skills).";
-```
+1. Edit `prompts/resume.md` (profile, experience highlights, technical skills) — used by the LLM-based Stage 2 scoring.
+2. Keep `DEFAULT_RESUME_PROFILE` in `ai_service.js` in sync (title, years of experience, degree, normalized skill list) — used by the deterministic / tev1 Ollama scoring paths.
 
 > **Note:** An optional `resume.pdf` path exists in the codebase for future Gemini Cloud file-upload support, but is not currently used.
 

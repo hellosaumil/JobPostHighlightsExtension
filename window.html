@@ -221,11 +221,32 @@
                 <div class="form-group">
                     <label for="geminiModel">Gemini Model</label>
                     <select id="geminiModel" class="settings-select">
-                        <option value="gemini-3.1-flash-lite" selected>Gemini 3.1 Flash-Lite (Default, Fastest)</option>
-                        <option value="gemini-3.6-flash">Gemini 3.6 Flash (Workhorse)</option>
-                        <option value="gemini-3.8-flash">Gemini 3.8 Flash (Frontier & Reasoning)</option>
-                        <option value="gemini-3.1-pro">Gemini 3.1 Pro (High-reasoning)</option>
+                        <option value="gemini-3.8-flash" selected>Gemini 3.8 Flash (Default, Fast Reasoning)</option>
+                        <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite (Fastest)</option>
+                        <option value="gemini-4-hydrogen">Gemini 4 Hydrogen (Fast Workhorse)</option>
+                        <option value="gemini-4-neon">Gemini 4 Neon (Balanced Frontier)</option>
+                        <option value="gemini-4-carbon">Gemini 4 Carbon (Strongest Reasoning)</option>
                     </select>
+                </div>
+                <div class="form-group">
+                    <label for="geminiThinkingLevel">Thinking Level</label>
+                    <select id="geminiThinkingLevel" class="settings-select">
+                        <option value="auto" selected>Auto (Stage-aware default)</option>
+                        <option value="minimal">Minimal (Flash-Lite only)</option>
+                        <option value="low">Low (Fastest reasoning)</option>
+                        <option value="medium">Medium (Balanced)</option>
+                        <option value="high">High (Deep reasoning)</option>
+                        <option value="xhigh">Extra High (Hydrogen &amp; Neon)</option>
+                    </select>
+                    <p class="help-text">Controls Gemini <code>thinkingConfig.thinkingLevel</code>. Auto uses minimal/low for Stage 1 and low/medium for Stage 2.</p>
+                </div>
+                <div class="form-group">
+                    <label for="geminiDecisionModel">Decision Model (System 1)</label>
+                    <select id="geminiDecisionModel" class="settings-select">
+                        <option value="gemini-decision-1" selected>gemini-decision-1 (Default System 1)</option>
+                        <option value="none">None (Standard Prompt Scoring)</option>
+                    </select>
+                    <p class="help-text">Uses Gemini Decisions API (<code>/v1beta/decisions</code>) for zero-output-token rubric scoring, with automatic fallback.</p>
                 </div>
                 <label for="apiKey">Gemini API Key</label>
                 <input type="password" id="apiKey" placeholder="Enter your Gemini API key">
@@ -254,7 +275,7 @@
                     <input type="text" id="ollamaUrl" placeholder="http://localhost:11434" value="http://localhost:11434">
                 </div>
                 <div class="form-group">
-                    <label for="ollamaModel">Model Name</label>
+                    <label for="ollamaModel">Extraction Model (Chat)</label>
                     <div class="ollama-model-row">
                         <select id="ollamaModel" class="settings-select">
                             <option value="">Fetch models...</option>
@@ -268,6 +289,15 @@
                             </svg>
                         </button>
                     </div>
+                </div>
+                <div class="form-group">
+                    <label for="ollamaDecisionModel">Decision Model (System 1)</label>
+                    <select id="ollamaDecisionModel" class="settings-select">
+                        <option value="tev1:0.8b" selected>tev1:0.8b (Default)</option>
+                        <option value="tev1:4b">tev1:4b</option>
+                        <option value="none">None (Deterministic JS Fallback)</option>
+                    </select>
+                    <p class="help-text">Select a System 1 decision model (e.g., tev1:0.8b) for fast rubric scoring.</p>
                 </div>
             </div>
             <div class="settings-actions">
