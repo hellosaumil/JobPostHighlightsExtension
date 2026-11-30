@@ -55,7 +55,8 @@
     {
       "resources": [
         "prompts/stage_1.md",
-        "prompts/stage_2.md"
+        "prompts/stage_2.md",
+        "prompts/resume.md"
       ],
       "matches": [
         "<all_urls>"

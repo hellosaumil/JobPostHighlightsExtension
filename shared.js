@@ -112,10 +112,13 @@ function initSharedUI(mode) {
     const ollamaSettings        = document.getElementById('ollamaSettings');
     const ollamaUrlInput        = document.getElementById('ollamaUrl');
     const ollamaModelSelect     = document.getElementById('ollamaModel');
+    const ollamaDecisionModelSelect = document.getElementById('ollamaDecisionModel');
     const refreshOllamaBtn      = document.getElementById('refreshOllamaBtn');
     const statusMsg             = document.getElementById('statusMsg');
     const useSummarizerCheckbox = document.getElementById('useSummarizer');
     const geminiModelSelect     = document.getElementById('geminiModel');
+    const geminiThinkingLevelSelect = document.getElementById('geminiThinkingLevel');
+    const geminiDecisionModelSelect = document.getElementById('geminiDecisionModel');
     const ondeviceSettings      = document.getElementById('ondeviceSettings');
     const onDeviceAPISelect     = document.getElementById('onDeviceAPI');
     const preparseProviderSelect = document.getElementById('preparseProvider');
@@ -193,30 +196,66 @@ function initSharedUI(mode) {
     });
 
     // ── Ollama model list ──
-    async function loadOllamaModels(selectedModel = null) {
+    async function loadOllamaModels(selectedModel = null, selectedDecisionModel = null) {
         const baseUrl = ollamaUrlInput.value.trim();
-        const models = await fetchOllamaModels(baseUrl);
+        const modelsResult = await fetchOllamaModels(baseUrl);
+        const chatModels = Array.isArray(modelsResult) ? modelsResult : [];
+        const decisionModels = modelsResult.decision || [];
 
+        // 1. Extraction (Chat) models
         ollamaModelSelect.innerHTML = '';
-        if (models.length === 0) {
+        if (chatModels.length === 0) {
             const opt = document.createElement('option');
             opt.value = '';
-            opt.textContent = 'No models found. Check URL.';
+            opt.textContent = 'No extraction models found.';
             ollamaModelSelect.appendChild(opt);
-            return;
+        } else {
+            for (const m of chatModels) {
+                const opt = document.createElement('option');
+                opt.value = m;
+                opt.textContent = m;
+                ollamaModelSelect.appendChild(opt);
+            }
+            const stored = await chrome.storage.local.get(['ollamaModel']);
+            const targetModel = selectedModel || stored.ollamaModel;
+            if (targetModel && chatModels.includes(targetModel)) {
+                ollamaModelSelect.value = targetModel;
+            } else if (chatModels.length > 0) {
+                ollamaModelSelect.value = chatModels[0];
+                await chrome.storage.local.set({ ollamaModel: chatModels[0] });
+            }
         }
-        for (const m of models) {
-            const opt = document.createElement('option');
-            opt.value = m;
-            opt.textContent = m;
-            ollamaModelSelect.appendChild(opt);
-        }
-        const targetModel = selectedModel || (await chrome.storage.local.get(['ollamaModel'])).ollamaModel;
-        if (targetModel && models.includes(targetModel)) {
-            ollamaModelSelect.value = targetModel;
-        } else if (models.length > 0) {
-            ollamaModelSelect.value = models[0];
-            await chrome.storage.local.set({ ollamaModel: models[0] });
+
+        // 2. Decision models dropdown
+        if (ollamaDecisionModelSelect) {
+            ollamaDecisionModelSelect.innerHTML = '';
+
+            // Add detected decision models
+            if (decisionModels.length > 0) {
+                for (const dm of decisionModels) {
+                    const opt = document.createElement('option');
+                    opt.value = dm;
+                    opt.textContent = `${dm} (System 1 Decision)`;
+                    ollamaDecisionModelSelect.appendChild(opt);
+                }
+            } else {
+                const opt = document.createElement('option');
+                opt.value = 'tev1:0.8b';
+                opt.textContent = 'tev1:0.8b (Default System 1)';
+                ollamaDecisionModelSelect.appendChild(opt);
+            }
+
+            // Fallback option: None (Deterministic JavaScript Fallback)
+            const noneOpt = document.createElement('option');
+            noneOpt.value = 'none';
+            noneOpt.textContent = 'None (Deterministic JS Fallback)';
+            ollamaDecisionModelSelect.appendChild(noneOpt);
+
+            const stored = await chrome.storage.local.get(['ollamaDecisionModel']);
+            const preferredDefault = decisionModels.includes('tev1:0.8b') ? 'tev1:0.8b' : (decisionModels[0] || 'tev1:0.8b');
+            const targetDecision = selectedDecisionModel || stored.ollamaDecisionModel || preferredDefault;
+            ollamaDecisionModelSelect.value = targetDecision;
+            await chrome.storage.local.set({ ollamaDecisionModel: targetDecision });
         }
     }
 
@@ -257,14 +296,38 @@ function initSharedUI(mode) {
         }
     });
 
+    function syncGeminiThinkingOptions() {
+        if (!geminiThinkingLevelSelect || !geminiModelSelect) return;
+        const model = typeof resolveGeminiModel === 'function'
+            ? resolveGeminiModel(geminiModelSelect.value)
+            : geminiModelSelect.value;
+        const allowed = (typeof GEMINI_MODEL_CONFIGS !== 'undefined' && GEMINI_MODEL_CONFIGS[model]?.thinkingLevels) || null;
+        for (const opt of geminiThinkingLevelSelect.options) {
+            if (opt.value === 'auto') {
+                opt.disabled = false;
+            } else {
+                opt.disabled = allowed ? !allowed.includes(opt.value) : false;
+            }
+        }
+        const selectedOpt = geminiThinkingLevelSelect.options[geminiThinkingLevelSelect.selectedIndex];
+        if (selectedOpt?.disabled) {
+            geminiThinkingLevelSelect.value = 'auto';
+        }
+    }
+
+    geminiModelSelect?.addEventListener('change', syncGeminiThinkingOptions);
+
     // ── Settings navigation ──
     settingsBtn.addEventListener('click', () => {
         initialSettings = {
             provider: providerSelect.value,
             apiKey: apiKeyInput.value,
             geminiModel: geminiModelSelect.value,
+            geminiThinkingLevel: geminiThinkingLevelSelect ? geminiThinkingLevelSelect.value : 'auto',
+            geminiDecisionModel: geminiDecisionModelSelect ? geminiDecisionModelSelect.value : 'gemini-decision-1',
             ollamaUrl: ollamaUrlInput.value,
             ollamaModel: ollamaModelSelect.value,
+            ollamaDecisionModel: ollamaDecisionModelSelect ? ollamaDecisionModelSelect.value : 'tev1:0.8b',
             onDeviceAPI: onDeviceAPISelect.value,
             useSummarizer: useSummarizerCheckbox.checked,
             preparseProvider: preparseProviderSelect.value,
@@ -272,7 +335,8 @@ function initSharedUI(mode) {
         mainView.classList.add('hidden');
         settingsView.classList.remove('hidden');
         statusMsg.classList.add('hidden');
-        if (providerSelect.value === 'ollama') loadOllamaModels();
+        syncGeminiThinkingOptions();
+        if (providerSelect.value === 'ollama') loadOllamaModels(initialSettings.ollamaModel, initialSettings.ollamaDecisionModel);
     });
 
     backBtn.addEventListener('click', () => {
@@ -284,16 +348,30 @@ function initSharedUI(mode) {
 
     // ── Load saved settings ──
     chrome.storage.local.get([
-        'geminiApiKey', 'geminiModel', 'theme', 'fontSize',
-        'provider', 'ollamaUrl', 'ollamaModel',
+        'geminiApiKey', 'geminiModel', 'geminiThinkingLevel', 'geminiDecisionModel', 'theme', 'fontSize',
+        'provider', 'ollamaUrl', 'ollamaModel', 'ollamaDecisionModel',
         'useSummarizer', 'onDeviceAPI', 'preparseProvider'
     ], (result) => {
         if (result.geminiApiKey) apiKeyInput.value = result.geminiApiKey;
-        if (result.geminiModel) geminiModelSelect.value = result.geminiModel;
+        if (result.geminiModel) {
+            const migrated = typeof resolveGeminiModel === 'function'
+                ? resolveGeminiModel(result.geminiModel)
+                : result.geminiModel;
+            const hasOption = Array.from(geminiModelSelect.options).some(o => o.value === migrated);
+            geminiModelSelect.value = hasOption ? migrated : (typeof DEFAULT_GEMINI_MODEL !== 'undefined' ? DEFAULT_GEMINI_MODEL : 'gemini-3.8-flash');
+        }
+        if (result.geminiThinkingLevel && geminiThinkingLevelSelect) {
+            geminiThinkingLevelSelect.value = result.geminiThinkingLevel;
+        }
+        if (result.geminiDecisionModel && geminiDecisionModelSelect) {
+            geminiDecisionModelSelect.value = result.geminiDecisionModel;
+        }
+        syncGeminiThinkingOptions();
 
         const currentProvider = result.provider || 'ondevice';
         providerSelect.value = currentProvider;
         if (result.ollamaUrl) ollamaUrlInput.value = result.ollamaUrl;
+        if (result.ollamaDecisionModel && ollamaDecisionModelSelect) ollamaDecisionModelSelect.value = result.ollamaDecisionModel;
         if (result.onDeviceAPI) onDeviceAPISelect.value = result.onDeviceAPI;
         useSummarizerCheckbox.checked = result.useSummarizer !== false;
         preparseProviderSelect.value = result.preparseProvider || 'ondevice';
@@ -310,20 +388,23 @@ function initSharedUI(mode) {
             fontSize = result.fontSize;
             document.documentElement.style.fontSize = fontSize + '%';
         }
-        if (result.provider === 'ollama') loadOllamaModels(result.ollamaModel);
+        if (result.provider === 'ollama') loadOllamaModels(result.ollamaModel, result.ollamaDecisionModel);
     });
 
     // ── Save settings ──
     function saveSettings(silent = false) {
         chrome.storage.local.set({
-            geminiApiKey:    apiKeyInput.value.trim(),
-            geminiModel:     geminiModelSelect.value,
-            provider:        providerSelect.value,
-            ollamaUrl:       ollamaUrlInput.value.trim(),
-            ollamaModel:     ollamaModelSelect.value,
-            onDeviceAPI:     onDeviceAPISelect.value,
-            useSummarizer:   useSummarizerCheckbox.checked,
-            preparseProvider: preparseProviderSelect.value,
+            geminiApiKey:        apiKeyInput.value.trim(),
+            geminiModel:         geminiModelSelect.value,
+            geminiThinkingLevel: geminiThinkingLevelSelect ? geminiThinkingLevelSelect.value : 'auto',
+            geminiDecisionModel: geminiDecisionModelSelect ? geminiDecisionModelSelect.value : 'gemini-decision-1',
+            provider:            providerSelect.value,
+            ollamaUrl:           ollamaUrlInput.value.trim(),
+            ollamaModel:         ollamaModelSelect.value,
+            ollamaDecisionModel: ollamaDecisionModelSelect ? ollamaDecisionModelSelect.value : 'tev1:0.8b',
+            onDeviceAPI:         onDeviceAPISelect.value,
+            useSummarizer:       useSummarizerCheckbox.checked,
+            preparseProvider:    preparseProviderSelect.value,
         }, () => {
             if (!silent) {
                 statusMsg.classList.remove('hidden');
@@ -339,13 +420,23 @@ function initSharedUI(mode) {
         providerSelect.value = initialSettings.provider;
         apiKeyInput.value = initialSettings.apiKey;
         geminiModelSelect.value = initialSettings.geminiModel;
+        if (geminiThinkingLevelSelect && initialSettings.geminiThinkingLevel) {
+            geminiThinkingLevelSelect.value = initialSettings.geminiThinkingLevel;
+        }
+        if (geminiDecisionModelSelect && initialSettings.geminiDecisionModel) {
+            geminiDecisionModelSelect.value = initialSettings.geminiDecisionModel;
+        }
+        syncGeminiThinkingOptions();
         ollamaUrlInput.value = initialSettings.ollamaUrl;
+        if (ollamaDecisionModelSelect && initialSettings.ollamaDecisionModel) {
+            ollamaDecisionModelSelect.value = initialSettings.ollamaDecisionModel;
+        }
         useSummarizerCheckbox.checked = initialSettings.useSummarizer !== false;
         if (initialSettings.preparseProvider) preparseProviderSelect.value = initialSettings.preparseProvider;
         if (onDeviceAPISelect && initialSettings.onDeviceAPI) onDeviceAPISelect.value = initialSettings.onDeviceAPI;
         preparseProviderSelect.disabled = !useSummarizerCheckbox.checked;
         toggleProviderSettings(initialSettings.provider);
-        if (initialSettings.provider === 'ollama') loadOllamaModels(initialSettings.ollamaModel);
+        if (initialSettings.provider === 'ollama') loadOllamaModels(initialSettings.ollamaModel, initialSettings.ollamaDecisionModel);
     });
 
     // ── Stage 1 modal ──
@@ -545,11 +636,11 @@ function initSharedUI(mode) {
 
         try {
             const config = await chrome.storage.local.get([
-                'geminiApiKey', 'geminiModel', 'provider', 'ollamaUrl',
-                'ollamaModel', 'useSummarizer', 'onDeviceAPI', 'preparseProvider', 'resumeProfile'
+                'geminiApiKey', 'geminiModel', 'geminiThinkingLevel', 'geminiDecisionModel', 'provider', 'ollamaUrl',
+                'ollamaModel', 'ollamaDecisionModel', 'useSummarizer', 'onDeviceAPI', 'preparseProvider', 'resumeProfile'
             ]);
 
-            await checkProviderConnection(config);
+            await checkProviderConnection(config, currentAbortController.signal);
 
             const tabId = await getTargetTabId();
             const contentResult = await extractTabContent(tabId);

@@ -126,11 +126,33 @@ Stage 2 applies the full scoring rubric against the Stage 1 output.
 - **Over-Qualified** — Required experience exceeds 7 years (Bachelor's + 7y = Semi-match at best)
 - **Wrong Focus** — Frontend, Mobile, Embedded, Hardware, Firmware, RF/Wireless, Connectivity, or Kernel/Driver roles
 
+### Ollama Pipeline: System One Hybrid Decision Flow
+
+When using the **Ollama** provider, Stage 2 uses a hybrid decision architecture:
+
+```mermaid
+flowchart LR
+    A["Raw / Pre-parsed JD"] --> B["extractOllamaFacts()\n/api/chat (Selected Chat Model)\nOutputs FACTS_SCHEMA"]
+    B --> C{"tev1:0.8b\navailable?"}
+    C -->|"Yes (Primary)"| D["scoreWithSystemOne()\n/v1/systemone (tev1:0.8b)\nMulti-question: score + 3 choices\n~0 output tokens"]
+    C -->|"No (Fallback)"| E["scoreFromFacts() + synthesizeOllamaSummary()\nDeterministic JS rules + /api/chat synthesis"]
+    D --> F["Structured JSON Result + Confidences"]
+    E --> F
+```
+
+1. **Step 1 (Fact Extraction)**: Chat-capable models (`phi4-mini:3.8b`, `deepseek-r1:8b`, etc.) extract structured facts using `FACTS_SCHEMA`.
+2. **Step 2 (Decision Scoring)**: `tev1:0.8b` via `/v1/systemone` answers 4 decisions in a single call:
+   - `relevance`: Continuous score 0–5 evaluated against candidate profile criteria.
+   - `role_focus`: Primary engineering focus (backend, frontend, ML/AI, data, infra/devops, etc.).
+   - `match_type`: Overall alignment status (`full_match`, `semi_match`, `no_match`).
+   - `seniority`: Seniority assessment (`junior_mid`, `senior`, `staff_plus`).
+3. **Graceful Fallback**: If `tev1:0.8b` is not installed or the endpoint is unavailable, the pipeline falls back seamlessly to deterministic code scoring (`scoreFromFacts`) and chat synthesis (`synthesizeOllamaSummary`).
+
 ### Template Variables
 
 `fetchPrompt()` substitutes two placeholders in `stage_2.md`:
 
-- `{{resumeSource}}` — either `"A PDF of my resume (attached)"` or a hardcoded candidate summary string
+- `{{resume}}` — contents of `prompts/resume.md` (single source of truth for the candidate resume)
 - `{{pageText}}` — the truncated Stage 1 output
 
 ---
@@ -165,7 +187,7 @@ Stage 2 applies the full scoring rubric against the Stage 1 output.
 | -------------------- | -------------------------------------------------------------------------------------------------- |
 | `ai_service.js`      | All AI logic: Stage 1 & 2 pipeline, session management, hybrid refinement, provider routing        |
 | `prompts/stage_1.md` | Stage 1 extraction prompt — field definitions, rules, examples                                     |
-| `prompts/stage_2.md` | Stage 2 scoring rubric — injected with `{{pageText}}` and `{{resumeSource}}` at runtime            |
+| `prompts/stage_2.md` | Stage 2 scoring rubric — injected with `{{pageText}}` and `{{resume}}` at runtime                  |
 | `content.js`         | Content script — extracts DOM text from the active job tab (selectors + fallback to `body`)        |
 | `background.js`      | Service worker — side panel toggle, pop-out window, Ollama CORS bypass via `declarativeNetRequest` |
 | `sidepanel.js`       | Side panel UI controller — model init on load, evaluation flow, result rendering                   |
