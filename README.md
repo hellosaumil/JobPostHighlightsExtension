@@ -7,7 +7,7 @@
 LLM-based Chrome extension that evaluates job postings against your resume using AI — extract key details, score relevance, and surface skill gaps in seconds using on-device and cloud LLMs.
 
 [![Chrome MV3](https://img.shields.io/badge/Chrome-Manifest_V3-4285F4?logo=googlechrome&logoColor=white)](https://developer.chrome.com/docs/extensions/mv3/)
-[![Version](https://img.shields.io/badge/📌_Version-1.1-purple)](#)
+[![Version](https://img.shields.io/badge/📌_Version-1.0.1-purple)](#)
 [![BYOK](https://img.shields.io/badge/Gemini_Cloud-BYOK-8E75B2?logo=googlegemini&logoColor=white)](docs/setup.md#gemini-cloud-api)
 [![Shortcut](https://img.shields.io/badge/Shortcut-Ctrl+J_%2F_⌘J-555?logo=keyboard&logoColor=white)](docs/setup.md#️-keyboard-shortcut)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green)](#-license)
@@ -90,8 +90,8 @@ git clone https://github.com/hellosaumil/JobPostHighlightsExtension.git
 
 ## ✨ Features
 
-- **Multi-Provider AI** — Google Gemini (Cloud), Ollama (Local), or Chrome's On-Device Gemini Nano
-- **System 1 Decision Engine** — Supports Ollama's `tev1:0.8b` (`/v1/systemone`) for ultra-fast, multi-question probabilistic rubric scoring and match classification
+- **Multi-Provider AI** — Google Gemini (Cloud: `gemini-3.8-flash`, `gemini-3.5-flash-lite`, `gemini-4-*` with `thinkingLevel`), Ollama (Local), or Chrome's On-Device Gemini Nano
+- **System 1 Decision Engine** — Supports Ollama's `tev1:0.8b` (`/v1/systemone`) and Google's `gemini-decision-1` (`/v1beta/decisions`) for ultra-fast, zero-output-token probabilistic rubric scoring and match classification
 - **2-Stage Pipeline** — Stage 1 extracts structured job details; Stage 2 scores relevance against your resume
 - **Hybrid Extraction** — Detects missing fields after Stage 1 and runs a targeted refinement pass for accuracy
 - **Pre-Warmed Model** — On-device Gemini Nano session initialized at startup; subsequent evals use `clone()` for fast execution
@@ -115,7 +115,8 @@ JobPostHighlightsExtension/
 │
 ├── prompts/
 │   ├── stage_1.md          # Stage 1 extraction prompt (fields, rules, examples)
-│   └── stage_2.md          # Stage 2 scoring rubric template
+│   ├── stage_2.md          # Stage 2 scoring rubric template
+│   └── resume.md           # Candidate resume injected via {{resume}} into Stage 2
 │
 ├── sidepanel.html/js       # Side panel UI + controller
 ├── window.html/js          # Pop-out window UI + controller (tab selector)
@@ -144,7 +145,7 @@ JobPostHighlightsExtension/
 ## 🛠️ Technologies
 
 - **Platform**: Chrome Extension (Manifest V3)
-- **AI Providers**: Gemini Cloud API, Ollama (Local) with `tev1:0.8b` System 1 Decision API, Chrome Built-in AI (Gemini Nano)
+- **AI Providers**: Gemini Cloud API (`gemini-3.8-flash` / `gemini-4-*` + `gemini-decision-1`), Ollama (Local) with `tev1:0.8b` System 1 Decision API, Chrome Built-in AI (Gemini Nano)
 - **Frontend**: Vanilla HTML / CSS / JavaScript (no frameworks)
 - **Fonts**: [Space Grotesk](https://fonts.google.com/specimen/Space+Grotesk), [JetBrains Mono](https://fonts.google.com/specimen/JetBrains+Mono), [Silkscreen](https://fonts.google.com/specimen/Silkscreen)
 - **Design**: Glassmorphism, CSS custom properties, responsive layouts

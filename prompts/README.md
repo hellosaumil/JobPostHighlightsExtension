@@ -41,7 +41,7 @@ flowchart TD
 | Stage 1 | Cloud / Ollama | `STAGE1_CLOUD` | 6,000 |
 | Stage 2 | On-Device | `STAGE2_ON_DEVICE` | 6,000 |
 | Stage 2 | Gemini Cloud | `STAGE2_DEFAULT` | 10,000 |
-| Stage 2 | Ollama | `STAGE2_OLLAMA` | 4,000 |
+| Stage 2 | Ollama | `STAGE2_OLLAMA` | 8,000 |
 
 See `INPUT_LIMITS` in `ai_service.js` for exact values per provider.
 

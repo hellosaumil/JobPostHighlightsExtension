@@ -48,7 +48,7 @@ Stage 1 condenses raw job page text into a concise structured format that feeds 
 ### Extracted Fields
 
 ```
-TITLE | SALARY | TEAM | LOCATION | EXPERIENCE | ROLE FOCUS
+TITLE | SALARY | TEAM | LOCATION | EXPERIENCE | ROLE FOCUS | DOMAIN
 PRIMARY LANGUAGES | REQUIRED SKILLS | PREFERRED SKILLS
 KEY RESPONSIBILITIES | ABOUT ROLE
 ```
@@ -87,7 +87,7 @@ The Gemini Nano session is **pre-warmed at startup** to eliminate the ~25s initi
 ```mermaid
 flowchart TD
     A["Extension loads"] --> B["initializePrompts()\n(auto-called at module load)"]
-    B --> C["Load stage_1.md + stage_2.md\ninto memory cache"]
+    B --> C["Load stage_1.md + stage_2.md\n+ resume.md into memory cache"]
     C --> D["initOnDeviceModel()"]
     D --> E["getOnDeviceAPI()\nresolve LanguageModel or\nwindow.ai.languageModel"]
     E --> F["aiAPI.create()\ntemperature: 0.1, topK: 1\n(greedy decoding)"]
@@ -113,40 +113,43 @@ Stage 2 applies the full scoring rubric against the Stage 1 output.
 
 ### Scoring Rubric (0–5)
 
-| Score Range | Category       | Criteria                                                                       |
-| ----------- | -------------- | ------------------------------------------------------------------------------ |
-| 4.5–5.0     | **Full Match** | Strong alignment, Senior/Mid-Senior title, all hard requirements met           |
-| 2.0–4.0     | **Semi Match** | Staff+ title (cap 4.0), missing preferred skills (cap 3.5), vague JD (cap 3.5) |
-| 0           | **No Match**   | Any hard requirement fails                                                     |
+| Score Range | Category       | Criteria                                                                                |
+| ----------- | -------------- | --------------------------------------------------------------------------------------- |
+| 4.5–5.0     | **Full Match** | Strong alignment, Senior/Mid-Senior title, all hard requirements met                    |
+| 2.0–4.4     | **Semi Match** | Staff+ title (cap 4.0), 8–9 yrs / M.S.+7–8 yrs (cap 3.5), missing preferred or vague JD (cap 3.5) |
+| 0.1–1.9     | **No Match**   | Minimal overlap; mostly irrelevant stack or domain                                      |
+| 0.0         | **No Match**   | Any hard requirement fails                                                              |
+
+> **Domain Bonus:** Adds **+0.3** (never exceeding an active cap or 5.0) for GPU/graphics, pre-silicon emulation, silicon software infra, HPC/compute infra, test/validation/benchmarking/triage infra, CI/CD, developer productivity, observability, or MCP/agentic AI tooling.
 
 ### Hard Requirements (Score 0 if any apply)
 
-- **Missing Python** — Python is not a primary required language (polyglot OK if Python explicitly listed)
-- **Location** — Role is outside the US or not Remote
-- **Over-Qualified** — Required experience exceeds 7 years (Bachelor's + 7y = Semi-match at best)
-- **Wrong Focus** — Frontend, Mobile, Embedded, Hardware, Firmware, RF/Wireless, Connectivity, or Kernel/Driver roles
+- **Missing Python** — Python is not a primary required language (polyglot OK if Python is explicitly listed)
+- **Location** — Role is outside the US (Remote US-based is allowed)
+- **Under-Qualified** — Required experience is 10+ years (or M.S. + 9+ years); ≤7 yrs (or M.S. + 6 yrs) has no penalty
+- **Wrong Focus** — Primary deliverable is writing Frontend, Mobile, Embedded, Hardware/RTL, Firmware, RF/Wireless, or Kernel/Driver _code_ (**Exception:** infra, tooling, CI/CD, test/validation, benchmarking, simulation/emulation, regression triage, or agentic systems built _for_ those teams)
 
-### Ollama Pipeline: System One Hybrid Decision Flow
+### System One Hybrid Decision Flows (Gemini Cloud & Ollama)
 
-When using the **Ollama** provider, Stage 2 uses a hybrid decision architecture:
+Both **Gemini Cloud** and **Ollama** use a two-step System 1 decision architecture by default, returning calibrated probabilities and confidences with zero generated output tokens:
 
 ```mermaid
 flowchart LR
-    A["Raw / Pre-parsed JD"] --> B["extractOllamaFacts()\n/api/chat (Selected Chat Model)\nOutputs FACTS_SCHEMA"]
-    B --> C{"tev1:0.8b\navailable?"}
-    C -->|"Yes (Primary)"| D["scoreWithSystemOne()\n/v1/systemone (tev1:0.8b)\nMulti-question: score + 3 choices\n~0 output tokens"]
-    C -->|"No (Fallback)"| E["scoreFromFacts() + synthesizeOllamaSummary()\nDeterministic JS rules + /api/chat synthesis"]
-    D --> F["Structured JSON Result + Confidences"]
-    E --> F
+    A["Raw / Pre-parsed JD"] --> B["Fact Extraction\nextractGeminiFacts() / extractOllamaFacts()\nOutputs FACTS_SCHEMA"]
+    B --> C{"Decision Model\navailable?"}
+    C -->|"Gemini: gemini-decision-1"| D1["scoreWithGeminiDecision()\nPOST /v1beta/decisions\n~0 output tokens"]
+    C -->|"Ollama: tev1:0.8b"| D2["scoreWithSystemOne()\nPOST /v1/systemone\n~0 output tokens"]
+    C -->|"Fallback / 'none'"| E["Fallback Scoring\nGemini: stage_2.md prompt\nOllama: scoreFromFacts() + synthesis"]
+    D1 & D2 & E --> F["Structured JSON Result + Confidences"]
 ```
 
-1. **Step 1 (Fact Extraction)**: Chat-capable models (`phi4-mini:3.8b`, `deepseek-r1:8b`, etc.) extract structured facts using `FACTS_SCHEMA`.
-2. **Step 2 (Decision Scoring)**: `tev1:0.8b` via `/v1/systemone` answers 4 decisions in a single call:
-   - `relevance`: Continuous score 0–5 evaluated against candidate profile criteria.
-   - `role_focus`: Primary engineering focus (backend, frontend, ML/AI, data, infra/devops, etc.).
+1. **Step 1 (Fact Extraction)**: Extracts structured facts (`FACTS_SCHEMA`, including `domain`) via `geminiGenerateContent()` or Ollama `/api/chat`.
+2. **Step 2 (Decision Scoring)**: `gemini-decision-1` (`/v1beta/decisions`) or `tev1:0.8b` (`/v1/systemone`) answers 4 questions in a single forward pass:
+   - `relevance`: Continuous score 0–5 evaluated against `DEFAULT_RESUME_PROFILE` criteria.
+   - `role_focus`: Primary engineering focus (`backend`, `frontend`, `ml_ai`, `data`, `infra_devops`, `mobile`, `embedded_hw`, `other`).
    - `match_type`: Overall alignment status (`full_match`, `semi_match`, `no_match`).
-   - `seniority`: Seniority assessment (`junior_mid`, `senior`, `staff_plus`).
-3. **Graceful Fallback**: If `tev1:0.8b` is not installed or the endpoint is unavailable, the pipeline falls back seamlessly to deterministic code scoring (`scoreFromFacts`) and chat synthesis (`synthesizeOllamaSummary`).
+   - `seniority`: Seniority assessment (`junior_mid`, `senior`, `staff_plus`, `unclear`).
+3. **Resilience & Fallback**: All Google REST calls (`models`, `generateContent`, `decisions`) enforce a **5s per-request timeout** with **2 automatic retries** on timeouts, network errors, or HTTP `429`/`5xx` via `geminiFetchWithRetry()`. If `gemini-decision-1` is unavailable or set to `'none'`, Gemini falls back to `stage_2.md` prompt scoring (with `thinkingConfig.thinkingLevel`); if `tev1:0.8b` is unavailable, Ollama falls back to `scoreFromFacts()` + `synthesizeOllamaSummary()`.
 
 ### Template Variables
 
@@ -188,6 +191,7 @@ flowchart LR
 | `ai_service.js`      | All AI logic: Stage 1 & 2 pipeline, session management, hybrid refinement, provider routing        |
 | `prompts/stage_1.md` | Stage 1 extraction prompt — field definitions, rules, examples                                     |
 | `prompts/stage_2.md` | Stage 2 scoring rubric — injected with `{{pageText}}` and `{{resume}}` at runtime                  |
+| `prompts/resume.md`  | Candidate resume profile — single source of truth injected into `stage_2.md`                       |
 | `content.js`         | Content script — extracts DOM text from the active job tab (selectors + fallback to `body`)        |
 | `background.js`      | Service worker — side panel toggle, pop-out window, Ollama CORS bypass via `declarativeNetRequest` |
 | `sidepanel.js`       | Side panel UI controller — model init on load, evaluation flow, result rendering                   |
@@ -204,10 +208,10 @@ flowchart LR
 | —       | Content script          | `PAGE_EXTRACT`      | 15,000     | Raw DOM text cap (~3,750 tokens)              |
 | Stage 1 | On-Device (Gemini Nano) | `STAGE1_NANO`       | 4,000      | ~1K tokens                                    |
 | Stage 1 | Summarizer API          | `STAGE1_SUMMARIZER` | 8,000      | Dynamic via `measureInputUsage()`             |
-| Stage 1 | Gemini Cloud / Ollama   | `STAGE1_CLOUD`      | Uncapped   | Now parses full page to prevent missing data  |
+| Stage 1 | Gemini Cloud / Ollama   | `STAGE1_CLOUD`      | 6,000      | ~1.5K tokens                                  |
 | Stage 1 | Hybrid refinement       | —                   | 10,000     | Slices via `processedCount` offset            |
 | Stage 2 | On-Device               | `STAGE2_ON_DEVICE`  | 6,000      | ~1.5K tokens                                  |
-| Stage 2 | Gemini Cloud            | `STAGE2_DEFAULT`    | 10,000     | ~2.5K tokens                                  |
-| Stage 2 | Ollama                  | `STAGE2_OLLAMA`     | 4,000      | `num_predict: 400` (Stage 1), `800` (Stage 2) |
+| Stage 2 | Gemini Cloud            | `STAGE2_DEFAULT`    | 10,000     | ~2.5K tokens (`5s` timeout, `2` retries)      |
+| Stage 2 | Ollama                  | `STAGE2_OLLAMA`     | 8,000      | `num_ctx: 8192`, `num_predict: 1024` (Stage 1)|
 
 `smartTruncate()` cuts at the last newline boundary before the limit — never mid-sentence.
