@@ -82,7 +82,7 @@ The candidate resume lives in `prompts/resume.md` and is injected into the `{{re
 To customize for your own resume:
 
 1. Edit `prompts/resume.md` (profile, experience highlights, technical skills) — used by the LLM-based Stage 2 scoring.
-2. Keep `DEFAULT_RESUME_PROFILE` in `ai_service.js` in sync (title, years of experience, degree, normalized skill list) — used by the deterministic / tev1 Ollama scoring paths.
+2. Keep `DEFAULT_RESUME_PROFILE` in `ai_service.js` in sync (title, years of experience, degree, normalized skill list) — used by the deterministic, Ollama `tev1`, and Gemini `gemini-decision-1` scoring paths.
 
 > **Note:** An optional `resume.pdf` path exists in the codebase for future Gemini Cloud file-upload support, but is not currently used.
 
